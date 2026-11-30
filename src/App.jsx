@@ -148,7 +148,7 @@ export default function App() {
   const soundEnabledRef = useRef(soundEnabled);
   const audioCtxRef = useRef(null);
 
-  // State Thermal Print Kasir
+  // State Thermal Print Kasir (Hanya untuk pembayaran Kasir/Tunai)
   const [autoPrintEnabled, setAutoPrintEnabled] = useState(true);
   const [printOrder, setPrintOrder] = useState(null);
 
@@ -177,7 +177,7 @@ export default function App() {
     soundEnabledRef.current = soundEnabled;
   }, [soundEnabled]);
 
-  // Trigger window.print() otomatis saat printOrder di-set
+  // Trigger window.print() otomatis saat printOrder di-set (khusus Kasir/Tunai)
   useEffect(() => {
     if (!printOrder) return;
     const timer = setTimeout(() => {
@@ -196,7 +196,7 @@ export default function App() {
   }, []);
 
   const triggerReceiptPrint = useCallback((orderObj, overrideStatus) => {
-    if (!orderObj) return;
+    if (!orderObj || orderObj.paymentMethod !== 'Kasir/Tunai') return;
     setPrintOrder({
       ...orderObj,
       status: overrideStatus || orderObj.status,
@@ -515,7 +515,13 @@ export default function App() {
         setActiveReceipt((prev) => (prev ? { ...prev, status: nextStatus } : null));
       }
 
-      if (shouldAutoPrint && autoPrintEnabled && targetOrder) {
+      // Struk fisik hanya dicetak untuk pembayaran Kasir/Tunai
+      if (
+        shouldAutoPrint &&
+        autoPrintEnabled &&
+        targetOrder &&
+        targetOrder.paymentMethod === 'Kasir/Tunai'
+      ) {
         triggerReceiptPrint(targetOrder, nextStatus);
       }
     },
@@ -718,7 +724,7 @@ export default function App() {
 
   return (
     <>
-      {/* Isolasi CSS Khusus Thermal Printer (58mm / 80mm) */}
+      {/* Isolasi CSS Khusus Thermal Printer (58mm / 80mm) - Hanya untuk Pembayaran Kasir */}
       <style>{`
         @media print {
           body * {
@@ -749,8 +755,8 @@ export default function App() {
         }
       `}</style>
 
-      {/* AREA STRUK THERMAL TERSEMBUNYI (HANYA MUNCUL SAAT PRINT) */}
-      {printOrder && (
+      {/* AREA STRUK THERMAL TERSEMBUNYI (KHUSUS PEMBAYARAN KASIR/TUNAI) */}
+      {printOrder && printOrder.paymentMethod === 'Kasir/Tunai' && (
         <div id="thermal-receipt-area" className="hidden print:block">
           <div style={{ textAlign: 'center', borderBottom: '1px dashed #000', paddingBottom: '6px', marginBottom: '6px' }}>
             <div style={{ fontWeight: 'bold', fontSize: '13px', textTransform: 'uppercase' }}>
@@ -1132,7 +1138,7 @@ export default function App() {
               <div>
                 <h2 className="text-xl font-bold text-white">Layar Antrean Dapur & Kasir</h2>
                 <p className="text-xs text-zinc-400">
-                  Konfirmasi pembayaran kasir otomatis mencetak struk jika <span className="font-semibold text-amber-400">Auto-Print</span> aktif.
+                  Pembayaran <span className="font-semibold text-emerald-400">QRIS</span> memakai struk digital, sedangkan <span className="font-semibold text-amber-400">Kasir/Tunai</span> mencetak struk fisik jika Auto-Print aktif.
                 </p>
               </div>
 
@@ -1145,10 +1151,10 @@ export default function App() {
                       ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
                       : 'border-zinc-700 bg-zinc-900 text-zinc-400'
                   }`}
-                  title="Cetak struk otomatis saat konfirmasi/scan bayar kasir"
+                  title="Cetak struk fisik otomatis saat konfirmasi/scan bayar tunai di kasir"
                 >
                   <Printer className="h-3.5 w-3.5" />
-                  {autoPrintEnabled ? 'Auto-Print: ON' : 'Auto-Print: OFF'}
+                  {autoPrintEnabled ? 'Auto-Print Kasir: ON' : 'Auto-Print Kasir: OFF'}
                 </button>
 
                 <button
@@ -1250,6 +1256,7 @@ export default function App() {
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {activeOrders.map((ord) => {
                   const isPendingPayment = ord.status === 'Konfirmasi Kasir';
+                  const isCashOrder = ord.paymentMethod === 'Kasir/Tunai';
 
                   return (
                     <div
@@ -1281,14 +1288,16 @@ export default function App() {
                           </div>
 
                           <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => triggerReceiptPrint(ord)}
-                              title="Cetak Struk Fisik"
-                              className="rounded-lg border border-zinc-700 bg-zinc-950 p-1.5 text-zinc-300 transition hover:border-amber-500 hover:text-amber-400"
-                            >
-                              <Printer className="h-3.5 w-3.5" />
-                            </button>
+                            {isCashOrder && (
+                              <button
+                                type="button"
+                                onClick={() => triggerReceiptPrint(ord)}
+                                title="Cetak Struk Fisik (Kasir)"
+                                className="rounded-lg border border-zinc-700 bg-zinc-950 p-1.5 text-zinc-300 transition hover:border-amber-500 hover:text-amber-400"
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                             <span className="font-mono text-xs text-zinc-400">{ord.createdAt}</span>
                           </div>
                         </div>
@@ -1331,6 +1340,11 @@ export default function App() {
                             <strong className="text-zinc-200">
                               {ord.paymentMethod || (isPendingPayment ? 'Kasir/Tunai' : 'QRIS')}
                             </strong>
+                            {!isCashOrder && (
+                              <span className="ml-1.5 rounded bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                                Struk Digital
+                              </span>
+                            )}
                           </span>
                           <span className="font-mono text-sm font-bold text-amber-400">
                             {formatIDR(ord.total)}
@@ -1984,7 +1998,7 @@ export default function App() {
                       {formatIDR(grandTotal)}
                     </p>
                     <p className="mt-3 max-w-xs text-[11px] text-zinc-500">
-                      Scan QR di atas, ketik nominal sesuai Total Tagihan, lalu konfirmasi ke kasir setelah pembayaran berhasil.
+                      Scan QR di atas, ketik nominal sesuai Total Tagihan, lalu konfirmasi setelah pembayaran berhasil. Struk akan tersedia secara digital.
                     </p>
                   </div>
                 )}
@@ -2017,6 +2031,10 @@ export default function App() {
                       <div className="flex justify-between gap-2">
                         <span className="text-zinc-500">Pemesan</span>
                         <span className="text-zinc-200">{activeReceipt.customerName}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-zinc-500">Metode Bayar</span>
+                        <span className="text-zinc-200">{activeReceipt.paymentMethod}</span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-zinc-500">Status Pesanan</span>
@@ -2062,6 +2080,19 @@ export default function App() {
                     <div className="flex justify-between border-t border-zinc-800 pt-3 font-mono text-sm font-bold text-amber-400">
                       <span>TOTAL</span>
                       <span>{formatIDR(activeReceipt.total)}</span>
+                    </div>
+
+                    <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 px-3 py-2 text-[11px] text-zinc-400">
+                      {activeReceipt.paymentMethod === 'QRIS' ? (
+                        <span>
+                          Pembayaran <strong className="text-emerald-400">QRIS</strong> menggunakan{' '}
+                          <strong className="text-zinc-200">Struk Digital</strong> ini (tanpa cetak struk fisik).
+                        </span>
+                      ) : (
+                        <span>
+                          Struk fisik akan dicetak oleh kasir setelah pembayaran tunai dikonfirmasi.
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}

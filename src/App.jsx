@@ -1264,30 +1264,13 @@ export default function App() {
                       className="flex flex-col justify-between rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
                     >
                       <div>
-                        <div className="flex items-start justify-between gap-2 border-b border-zinc-800 pb-3">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-xs font-bold text-amber-400">
-                                {ord.orderCode || ord.id}
-                              </span>
+                        {/* Baris 1: Kode Order + Jam / Tombol Print */}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-bold tracking-wide text-amber-400">
+                            {ord.orderCode || ord.id}
+                          </span>
 
-                              {isPendingPayment ? (
-                                <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
-                                  Menunggu Pembayaran
-                                </span>
-                              ) : (
-                                <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                                  Pembayaran Berhasil
-                                </span>
-                              )}
-                            </div>
-
-                            <p className="mt-1 text-sm font-bold text-white">
-                              {ord.table} • {ord.customerName}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2">
                             {isCashOrder && (
                               <button
                                 type="button"
@@ -1302,29 +1285,55 @@ export default function App() {
                           </div>
                         </div>
 
+                        {/* Baris 2: Lokasi & Nama Pemesan + Badge Status */}
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-white">
+                              {ord.table}
+                              <span className="mx-1.5 font-normal text-zinc-500">•</span>
+                              <span>{ord.customerName}</span>
+                            </p>
+                          </div>
+
+                          {isPendingPayment ? (
+                            <span className="shrink-0 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
+                              Menunggu Bayar
+                            </span>
+                          ) : (
+                            <span className="shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                              Lunas
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Daftar Item: Rata kiri rapi */}
                         <div className="my-3 space-y-2.5">
                           {ord.items.map((it) => (
-                            <div key={it.cartId} className="rounded-lg bg-zinc-950/70 p-2.5 text-xs">
-                              <div className="flex justify-between font-semibold text-zinc-100">
-                                <span>
+                            <div
+                              key={it.cartId}
+                              className="rounded-xl border border-zinc-800/80 bg-zinc-950/75 px-3 py-2.5 text-xs"
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <span className="text-left font-semibold leading-snug text-zinc-100">
                                   {it.qty}x {it.name}
                                 </span>
-                                <span className="font-mono text-zinc-400">
+                                <span className="shrink-0 font-mono text-xs font-medium text-zinc-300">
                                   {formatIDR(it.unitPrice * it.qty)}
                                 </span>
                               </div>
+
                               {it.variantSummary && (
-                                <p className="mt-0.5 text-[11px] text-amber-400/90">
+                                <p className="mt-1 text-left text-[11px] leading-snug text-amber-400/90">
                                   {it.variantSummary}
                                 </p>
                               )}
                               {it.addons?.length > 0 && (
-                                <p className="mt-0.5 text-[11px] text-zinc-400">
+                                <p className="mt-0.5 text-left text-[11px] leading-snug text-zinc-400">
                                   + {it.addons.map((a) => a.name).join(', ')}
                                 </p>
                               )}
                               {it.note && (
-                                <p className="mt-1 italic text-[11px] text-zinc-500">
+                                <p className="mt-1 text-left text-[11px] italic leading-snug text-zinc-500">
                                   Catatan: &ldquo;{it.note}&rdquo;
                                 </p>
                               )}
@@ -1333,19 +1342,21 @@ export default function App() {
                         </div>
                       </div>
 
+                      {/* Footer Card: Metode Bayar, Total & Aksi */}
                       <div className="border-t border-zinc-800 pt-3">
-                        <div className="mb-3 flex items-center justify-between text-xs">
-                          <span className="text-zinc-400">
-                            Bayar:{' '}
-                            <strong className="text-zinc-200">
+                        <div className="mb-3 flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="text-zinc-400">Bayar:</span>
+                            <span className="font-semibold text-zinc-100">
                               {ord.paymentMethod || (isPendingPayment ? 'Kasir/Tunai' : 'QRIS')}
-                            </strong>
+                            </span>
                             {!isCashOrder && (
-                              <span className="ml-1.5 rounded bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                              <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
                                 Struk Digital
                               </span>
                             )}
-                          </span>
+                          </div>
+
                           <span className="font-mono text-sm font-bold text-amber-400">
                             {formatIDR(ord.total)}
                           </span>

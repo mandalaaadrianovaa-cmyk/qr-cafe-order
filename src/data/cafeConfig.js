@@ -94,6 +94,21 @@ export const CAFE_CONFIG = {
                  { name: "Chili Oil", price: 5000 }
         ]         
       }
+    },
+    {
+      id: "roti-1",
+      name: "Butter Croissant",
+      category: "Camilan",
+      price: 18000,
+      image: "https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=600&q=80",
+      description: "Croissant mentega berlapis yang renyah di luar dan lembut di dalam.",
+      popular: true,
+      options: {
+        temperature: ["Hot", "Warm"],
+        addons: [
+          { name: "Extra Butter", price: 3000 }
+        ]
+      }
     }
   ]
 };

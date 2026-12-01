@@ -135,6 +135,83 @@ const mapDbRowToOrder = (row) => {
   };
 };
 
+const MenuCard = ({ menu, onCustomize }) => {
+  const soldOut = isMenuSoldOut(menu);
+
+  return (
+    <article
+      className={`group flex flex-col justify-between overflow-hidden rounded-2xl border transition ${
+        soldOut
+          ? 'border-zinc-800/60 bg-zinc-900/35 opacity-75'
+          : 'border-zinc-800/90 bg-zinc-900/60 hover:border-amber-500/50 hover:bg-zinc-900'
+      }`}
+    >
+      <div>
+        <div className="relative h-44 w-full overflow-hidden bg-zinc-950">
+          <img
+            src={menu.image}
+            alt={menu.name}
+            className={`h-full w-full object-cover transition duration-500 ${
+              soldOut ? 'grayscale' : 'group-hover:scale-105'
+            }`}
+            loading="lazy"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/80 via-transparent to-transparent" />
+          <span className="absolute left-3 top-3 rounded-md border border-zinc-700/80 bg-zinc-950/85 px-2.5 py-1 font-mono text-[11px] text-zinc-300">
+            {menu.category}
+          </span>
+          {soldOut ? (
+            <span className="absolute right-3 top-3 rounded-md border border-rose-500/50 bg-rose-950/90 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-rose-300">
+              Sold Out
+            </span>
+          ) : (
+            menu.popular && (
+              <span className="absolute right-3 top-3 flex items-center gap-1 rounded-md bg-amber-500 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-zinc-950">
+                <Flame className="h-3 w-3" />
+                Best Seller
+              </span>
+            )
+          )}
+        </div>
+
+        <div className="p-4">
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="text-base font-bold text-white">{menu.name}</h3>
+          </div>
+          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-zinc-400">
+            {menu.description}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between border-t border-zinc-800/80 px-4 py-3.5">
+        <div>
+          <span className="block font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+            Harga Mulai
+          </span>
+          <span className="font-mono text-sm font-bold text-amber-400">
+            {formatIDR(menu.price)}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          disabled={soldOut}
+          onClick={() => onCustomize(menu)}
+          className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            soldOut
+              ? 'cursor-not-allowed border border-zinc-700 bg-zinc-800 text-zinc-500'
+              : 'bg-amber-500 text-zinc-950 hover:bg-amber-400 active:scale-95'
+          }`}
+        >
+          <Plus className="h-4 w-4" />
+          {soldOut ? 'Habis' : 'Pilih'}
+        </button>
+      </div>
+    </article>
+  );
+};
+
 export default function App() {
   const initialTab = getInitialTabFromHash();
   const [activeTab, setActiveTab] = useState(() => initialTab); // 'menu' | 'kitchen' | 'qr' | 'riwayat'
@@ -470,6 +547,27 @@ export default function App() {
     if (selectedCategory === 'Semua') return CAFE_CONFIG.menus;
     return CAFE_CONFIG.menus.filter((item) => item.category === selectedCategory);
   }, [selectedCategory]);
+
+  const groupedMenus = useMemo(() => {
+    const orderedCategories = (CAFE_CONFIG.categories || []).filter(
+      (cat) => cat !== 'Semua'
+    );
+    const extraCategories = Array.from(
+      new Set(
+        (CAFE_CONFIG.menus || [])
+          .map((item) => item.category)
+          .filter((cat) => cat && !orderedCategories.includes(cat))
+      )
+    );
+    const allCategories = [...orderedCategories, ...extraCategories];
+
+    return allCategories
+      .map((category) => ({
+        category,
+        items: (CAFE_CONFIG.menus || []).filter((item) => item.category === category),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, []);
 
   const openCustomizeModal = (menu) => {
     if (isMenuSoldOut(menu)) return;
@@ -1152,88 +1250,42 @@ export default function App() {
             </div>
 
             {/* Menu Grid */}
-            {/* Menu Grid */}
-<div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
-  {filteredMenus.map((menu) => {
-    const soldOut = isMenuSoldOut(menu);
+            {selectedCategory === 'Semua' ? (
+              <div className="space-y-8">
+                {groupedMenus.map((group) => (
+                  <section key={group.category} className="space-y-4">
+                    <div className="flex items-center gap-3 border-b border-zinc-800 pb-2.5">
+                      <h3 className="text-base font-bold tracking-wide text-white sm:text-lg">
+                        {group.category}
+                      </h3>
+                      <span className="rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-0.5 font-mono text-[11px] text-zinc-400">
+                        {group.items.length}
+                      </span>
+                    </div>
 
-    return (
-      <article
-        key={menu.id}
-        className={`group flex flex-col justify-between overflow-hidden rounded-2xl border transition ${
-          soldOut
-            ? 'border-zinc-800/60 bg-zinc-900/35 opacity-75'
-            : 'border-zinc-800/90 bg-zinc-900/60 hover:border-amber-500/50 hover:bg-zinc-900'
-        }`}
-      >
-        <div>
-          <div className="relative h-28 w-full overflow-hidden bg-zinc-950 sm:h-44">
-            <img
-              src={menu.image}
-              alt={menu.name}
-              className={`h-full w-full object-cover transition duration-500 ${
-                soldOut ? 'grayscale' : 'group-hover:scale-105'
-              }`}
-              loading="lazy"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/80 via-transparent to-transparent" />
-            <span className="absolute left-2 top-2 rounded-md border border-zinc-700/80 bg-zinc-950/85 px-2 py-0.5 font-mono text-[10px] text-zinc-300 sm:left-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-[11px]">
-              {menu.category}
-            </span>
-            {soldOut ? (
-              <span className="absolute right-2 top-2 rounded-md border border-rose-500/50 bg-rose-950/90 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-rose-300 sm:right-3 sm:top-3 sm:px-2 sm:text-[10px]">
-                Sold Out
-              </span>
+                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                      {group.items.map((menu) => (
+                        <MenuCard
+                          key={menu.id}
+                          menu={menu}
+                          onCustomize={openCustomizeModal}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
             ) : (
-              menu.popular && (
-                <span className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-zinc-950 sm:right-3 sm:top-3 sm:px-2 sm:text-[10px]">
-                  <Flame className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
-                  Best Seller
-                </span>
-              )
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredMenus.map((menu) => (
+                  <MenuCard
+                    key={menu.id}
+                    menu={menu}
+                    onCustomize={openCustomizeModal}
+                  />
+                ))}
+              </div>
             )}
-          </div>
-
-          <div className="p-3 sm:p-4">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="line-clamp-2 text-sm font-bold text-white sm:text-base">
-                {menu.name}
-              </h3>
-            </div>
-            <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-zinc-400 sm:mt-1.5 sm:text-xs">
-              {menu.description}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2 border-t border-zinc-800/80 p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3.5">
-          <div>
-            <span className="block font-mono text-[9px] uppercase tracking-wider text-zinc-500 sm:text-[10px]">
-              Harga Mulai
-            </span>
-            <span className="font-mono text-xs font-bold text-amber-400 sm:text-sm">
-              {formatIDR(menu.price)}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            disabled={soldOut}
-            onClick={() => openCustomizeModal(menu)}
-            className={`flex w-full items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition sm:w-auto sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs ${
-              soldOut
-                ? 'cursor-not-allowed border border-zinc-700 bg-zinc-800 text-zinc-500'
-                : 'bg-amber-500 text-zinc-950 hover:bg-amber-400 active:scale-95'
-            }`}
-          >
-            <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            {soldOut ? 'Habis' : 'Pilih'}
-          </button>
-        </div>
-      </article>
-    );
-  })}
-</div>
           </main>
         )}
 

@@ -42,11 +42,25 @@ const isMenuSoldOut = (menu) => {
   return menu?.soldOut === true || menu?.available === false || menu?.inStock === false;
 };
 
+const getOrderModeFromUrl = () => {
+  if (typeof window === 'undefined') return 'dine-in';
+  const params = new URLSearchParams(window.location.search);
+  const mode = String(params.get('mode') || '').trim().toLowerCase();
+  const meja = String(params.get('meja') || '').trim().toLowerCase();
+  if (mode === 'takeaway' || meja === 'takeaway' || meja === 'counter') {
+    return 'takeaway';
+  }
+  return 'dine-in';
+};
+
 const getTableFromUrl = () => {
+  if (typeof window === 'undefined') return null;
+  if (getOrderModeFromUrl() === 'takeaway') return 'Takeaway';
   const params = new URLSearchParams(window.location.search);
   const meja = params.get('meja');
   if (meja && meja.trim() !== '') {
-    return meja.trim().padStart(2, '0');
+    const clean = meja.trim();
+    return /^\d+$/.test(clean) ? clean.padStart(2, '0') : clean.toUpperCase();
   }
   return null;
 };
@@ -143,8 +157,8 @@ export default function App() {
   const [pinError, setPinError] = useState('');
 
   const [selectedCategory, setSelectedCategory] = useState('Semua');
-  const [tableNumber, setTableNumber] = useState(() => getTableFromUrl());
-  const [customTableInput, setCustomTableInput] = useState('');
+  const [orderMode] = useState(() => getOrderModeFromUrl()); // 'dine-in' | 'takeaway'
+  const [tableNumber] = useState(() => getTableFromUrl());
 
   // State Modal Kustomisasi Menu
   const [activeItem, setActiveItem] = useState(null);
@@ -189,7 +203,7 @@ export default function App() {
   const [historyPaymentFilter, setHistoryPaymentFilter] = useState('Semua'); // 'Semua' | 'QRIS' | 'Kasir/Tunai'
 
   // State QR Generator
-  const [totalTables, setTotalTables] = useState(10);
+  const [totalTables, setTotalTables] = useState(40);
   const [baseDomain, setBaseDomain] = useState(() =>
     typeof window !== 'undefined'
       ? `${window.location.origin}${window.location.pathname}`
@@ -528,6 +542,9 @@ export default function App() {
   const taxAmount = Math.round((subtotal * (CAFE_CONFIG.taxPercentage || 0)) / 100);
   const grandTotal = subtotal + taxAmount;
 
+  const isTakeawayOrder =
+    orderMode === 'takeaway' || tableNumber === 'Takeaway' || !tableNumber;
+
   const finalizeOrder = async () => {
     if (cart.length === 0) return;
 
@@ -538,8 +555,8 @@ export default function App() {
 
     const payload = {
       order_code: orderCode,
-      table_number: tableNumber || null,
-      is_takeaway: !tableNumber,
+      table_number: isTakeawayOrder ? null : tableNumber,
+      is_takeaway: isTakeawayOrder,
       items: cart,
       total_price: grandTotal,
       status: initialStatus,
@@ -716,15 +733,6 @@ export default function App() {
       type: 'success',
       text: 'Data riwayat berstatus Clear berhasil dihapus.',
     });
-  };
-
-  const applyManualTable = (e) => {
-    e.preventDefault();
-    if (!customTableInput.trim()) {
-      setTableNumber(null);
-      return;
-    }
-    setTableNumber(customTableInput.trim().padStart(2, '0'));
   };
 
   const activeOrders = useMemo(
@@ -1105,54 +1113,21 @@ export default function App() {
         {activeTab === 'menu' && (
           <main className="mx-auto max-w-6xl px-4 py-6">
             <section className="mb-8 rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-900 to-zinc-950 p-5 sm:p-7">
-              <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-                <div className="space-y-2">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-xs uppercase tracking-wider text-amber-400">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    {tableNumber ? `Terdeteksi: Meja ${tableNumber}` : 'Mode: Takeaway / Counter'}
-                  </div>
-                  <h2 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-                    {CAFE_CONFIG.tagline}
-                  </h2>
-                  <p className="max-w-xl text-sm text-zinc-400">
-                    Pilih menu favorit, atur tingkat gula/suhu/pedas, bayar instan via QRIS, dan pesanan langsung diteruskan ke barista & dapur.
-                  </p>
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-xs uppercase tracking-wider text-amber-400">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {orderMode === 'takeaway' || tableNumber === 'Takeaway'
+                    ? 'Mode: Takeaway / Counter'
+                    : tableNumber
+                    ? `Terdeteksi: Meja ${tableNumber}`
+                    : 'Mode: Takeaway / Counter'}
                 </div>
-
-                {(!isCustomerView || !tableNumber) && (
-                  <form
-                    onSubmit={applyManualTable}
-                    className="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/80 p-3"
-                  >
-                    <span className="font-mono text-xs text-zinc-400">SET MEJA:</span>
-                    <input
-                      type="text"
-                      value={customTableInput}
-                      onChange={(e) => setCustomTableInput(e.target.value)}
-                      placeholder="cth: 08"
-                      maxLength={4}
-                      className="w-20 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="rounded-lg bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:bg-amber-500 hover:text-zinc-950"
-                    >
-                      Terapkan
-                    </button>
-                    {tableNumber && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTableNumber(null);
-                          setCustomTableInput('');
-                        }}
-                        className="rounded-lg px-2 py-1.5 text-xs text-zinc-400 hover:text-rose-400"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </form>
-                )}
+                <h2 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+                  {CAFE_CONFIG.tagline}
+                </h2>
+                <p className="max-w-xl text-sm text-zinc-400">
+                  Pilih menu favorit, atur tingkat gula/suhu/pedas, bayar instan via QRIS, dan pesanan langsung diteruskan ke barista & dapur.
+                </p>
               </div>
             </section>
 
@@ -1649,28 +1624,49 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-              {Array.from({ length: totalTables }, (_, idx) => {
-                const num = String(idx + 1).padStart(2, '0');
-                const cleanBase = String(baseDomain || '').replace(/#.*$/, '');
-                const separator = cleanBase.includes('?') ? '&' : '?';
-                const tableUrl = `${cleanBase}${separator}meja=${num}`;
+              {(() => {
+                const cleanBase = String(baseDomain || '')
+                  .replace(/#.*$/, '')
+                  .replace(/\?.*$/, '');
+                const takeawayUrl = `${cleanBase}?mode=takeaway`;
+
                 return (
-                  <div
-                    key={num}
-                    className="flex flex-col items-center rounded-2xl border border-zinc-800 bg-zinc-900 p-4 text-center"
-                  >
-                    <span className="mb-2 rounded-md bg-amber-500/15 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-400">
-                      MEJA {num}
-                    </span>
-                    <div className="rounded-xl bg-white p-2.5">
-                      <QRCodeSVG value={tableUrl} size={118} />
+                  <>
+                    <div className="flex flex-col items-center rounded-2xl border border-amber-500/50 bg-zinc-900 p-4 text-center">
+                      <span className="mb-2 rounded-md bg-amber-500 px-2.5 py-0.5 font-mono text-xs font-bold text-zinc-950">
+                        TAKEAWAY
+                      </span>
+                      <div className="rounded-xl bg-white p-2.5">
+                        <QRCodeSVG value={takeawayUrl} size={118} />
+                      </div>
+                      <p className="mt-2.5 line-clamp-1 w-full font-mono text-[10px] text-amber-300">
+                        {takeawayUrl}
+                      </p>
                     </div>
-                    <p className="mt-2.5 line-clamp-1 w-full font-mono text-[10px] text-zinc-400">
-                      {tableUrl}
-                    </p>
-                  </div>
+
+                    {Array.from({ length: totalTables }, (_, idx) => {
+                      const num = String(idx + 1).padStart(2, '0');
+                      const tableUrl = `${cleanBase}?meja=${num}`;
+                      return (
+                        <div
+                          key={num}
+                          className="flex flex-col items-center rounded-2xl border border-zinc-800 bg-zinc-900 p-4 text-center"
+                        >
+                          <span className="mb-2 rounded-md bg-amber-500/15 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-400">
+                            MEJA {num}
+                          </span>
+                          <div className="rounded-xl bg-white p-2.5">
+                            <QRCodeSVG value={tableUrl} size={118} />
+                          </div>
+                          <p className="mt-2.5 line-clamp-1 w-full font-mono text-[10px] text-zinc-400">
+                            {tableUrl}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </>
                 );
-              })}
+              })()}
             </div>
           </main>
         )}

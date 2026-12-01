@@ -159,6 +159,7 @@ export default function App() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [nameError, setNameError] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('QRIS'); // 'QRIS' | 'KASIR'
   const [checkoutStep, setCheckoutStep] = useState('cart'); // 'cart' | 'qris' | 'receipt'
   const [activeReceipt, setActiveReceipt] = useState(null);
@@ -166,6 +167,8 @@ export default function App() {
   // State Pesanan (Sinkron via Supabase)
   const [orders, setOrders] = useState([]);
   const ordersRef = useRef(orders);
+  const [systemNotice, setSystemNotice] = useState(null);
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
 
   // Notifikasi Suara Pesanan Masuk
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -200,6 +203,14 @@ export default function App() {
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
   }, [soundEnabled]);
+
+  useEffect(() => {
+    if (!systemNotice) return;
+    const timer = setTimeout(() => {
+      setSystemNotice(null);
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [systemNotice]);
 
   // Trigger window.print() otomatis saat printOrder di-set (khusus Kasir/Tunai)
   useEffect(() => {
@@ -272,6 +283,10 @@ export default function App() {
 
     if (error) {
       console.error('Gagal mengambil pesanan dari Supabase:', error);
+      setSystemNotice({
+        type: 'error',
+        text: 'Gagal memuat data pesanan terbaru dari server.',
+      });
       return;
     }
 
@@ -391,6 +406,7 @@ export default function App() {
 
   const requestOwnerTab = () => {
     setIsScannerOpen(false);
+    setConfirmClearHistory(false);
     if (isOwnerUnlocked) {
       setActiveTab('riwayat');
       window.location.hash = 'riwayat';
@@ -494,6 +510,7 @@ export default function App() {
 
     setCart((prev) => [...prev, cartEntry]);
     setActiveItem(null);
+    setCheckoutError('');
     setCheckoutStep('cart');
     setIsCartOpen(true);
   };
@@ -514,6 +531,7 @@ export default function App() {
   const finalizeOrder = async () => {
     if (cart.length === 0) return;
 
+    setCheckoutError('');
     const orderCode = `ORD-${Math.floor(100000 + Math.random() * 900000)}`;
     const initialStatus = paymentMethod === 'QRIS' ? 'Menunggu Masak' : 'Konfirmasi Kasir';
     const trimmedName = customerName.trim() || 'Tamu Kafe';
@@ -537,7 +555,7 @@ export default function App() {
 
     if (error) {
       console.error('Gagal menyimpan pesanan ke Supabase:', error);
-      alert('Gagal mengirim pesanan. Coba beberapa saat lagi ya.');
+      setCheckoutError('Gagal mengirim pesanan ke sistem. Periksa koneksi lalu coba lagi.');
       return;
     }
 
@@ -550,17 +568,22 @@ export default function App() {
       total: grandTotal,
     };
 
-    setOrders((prev) => [mappedOrder, ...prev]);
+    setOrders((prev) => {
+      const exists = prev.some((o) => o.id === mappedOrder.id);
+      return exists ? prev : [mappedOrder, ...prev];
+    });
     setActiveReceipt(mappedOrder);
     setCart([]);
     setCustomerName('');
     setNameError('');
+    setCheckoutError('');
     setCheckoutStep('receipt');
   };
 
   const handleCheckoutButton = () => {
     if (cart.length === 0) return;
     if (!validateCustomerName()) return;
+    setCheckoutError('');
     if (paymentMethod === 'QRIS') {
       setCheckoutStep('qris');
     } else {
@@ -577,7 +600,10 @@ export default function App() {
 
       if (error) {
         console.error('Gagal mengupdate status pesanan:', error);
-        alert('Gagal mengubah status pesanan.');
+        setSystemNotice({
+          type: 'error',
+          text: 'Gagal mengubah status pesanan. Coba klik lagi.',
+        });
         return;
       }
 
@@ -670,22 +696,26 @@ export default function App() {
     };
   }, [isScannerOpen, activeTab, isKitchenGateUnlocked, handleScannedOrderCode]);
 
-  // Hapus riwayat (khusus pesanan berstatus Clear, opsi sementara untuk testing/bersih-bersih)
+  // Hapus riwayat (khusus pesanan berstatus Clear)
   const deleteClearedOrders = async () => {
-    const confirmed = window.confirm(
-      'Hapus semua data riwayat (status Clear) dari database? Aksi ini tidak bisa dibatalkan.'
-    );
-    if (!confirmed) return;
-
     const { error } = await supabase.from('orders').delete().eq('status', 'Clear');
 
     if (error) {
       console.error('Gagal menghapus riwayat pesanan:', error);
-      alert('Gagal menghapus riwayat pesanan.');
+      setConfirmClearHistory(false);
+      setSystemNotice({
+        type: 'error',
+        text: 'Gagal menghapus data riwayat dari database.',
+      });
       return;
     }
 
     setOrders((prev) => prev.filter((o) => o.status !== 'Clear'));
+    setConfirmClearHistory(false);
+    setSystemNotice({
+      type: 'success',
+      text: 'Data riwayat berstatus Clear berhasil dihapus.',
+    });
   };
 
   const applyManualTable = (e) => {
@@ -1033,6 +1063,7 @@ export default function App() {
             {activeTab === 'menu' && (
               <button
                 onClick={() => {
+                  setCheckoutError('');
                   setCheckoutStep(cart.length > 0 ? 'cart' : activeReceipt ? 'receipt' : 'cart');
                   setIsCartOpen(true);
                 }}
@@ -1047,6 +1078,28 @@ export default function App() {
             )}
           </div>
         </header>
+
+        {/* Notifikasi Sistem Non-Blocking */}
+        {systemNotice && (
+          <div className="mx-auto max-w-6xl px-4 pt-4">
+            <div
+              className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+                systemNotice.type === 'success'
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  : 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+              }`}
+            >
+              <span>{systemNotice.text}</span>
+              <button
+                type="button"
+                onClick={() => setSystemNotice(null)}
+                className="rounded-md p-0.5 text-current opacity-75 hover:opacity-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* TAB 1: MENU SELF-ORDER */}
         {activeTab === 'menu' && (
@@ -1598,8 +1651,9 @@ export default function App() {
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
               {Array.from({ length: totalTables }, (_, idx) => {
                 const num = String(idx + 1).padStart(2, '0');
-                const separator = baseDomain.includes('?') ? '&' : '?';
-                const tableUrl = `${baseDomain}${separator}meja=${num}`;
+                const cleanBase = String(baseDomain || '').replace(/#.*$/, '');
+                const separator = cleanBase.includes('?') ? '&' : '?';
+                const tableUrl = `${cleanBase}${separator}meja=${num}`;
                 return (
                   <div
                     key={num}
@@ -1646,15 +1700,35 @@ export default function App() {
                   Export Excel (.xlsx)
                 </button>
 
-                {clearedOrders.length > 0 && (
+                {clearedOrders.length > 0 && !confirmClearHistory && (
                   <button
                     type="button"
-                    onClick={deleteClearedOrders}
+                    onClick={() => setConfirmClearHistory(true)}
                     className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Hapus Riwayat (Sementara)
                   </button>
+                )}
+
+                {clearedOrders.length > 0 && confirmClearHistory && (
+                  <div className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-950/60 px-3 py-1.5 text-xs">
+                    <span className="font-semibold text-rose-200">Yakin hapus?</span>
+                    <button
+                      type="button"
+                      onClick={deleteClearedOrders}
+                      className="rounded-lg bg-rose-500 px-2.5 py-1 font-bold text-white transition hover:bg-rose-400"
+                    >
+                      Ya, Hapus
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearHistory(false)}
+                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-zinc-300 hover:text-white"
+                    >
+                      Batal
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -2008,6 +2082,12 @@ export default function App() {
               </div>
 
               <div className="flex-1 overflow-y-auto p-5">
+                {checkoutError && (
+                  <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-300">
+                    {checkoutError}
+                  </div>
+                )}
+
                 {checkoutStep === 'cart' && (
                   <>
                     {cart.length === 0 ? (

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+vimport React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import * as XLSX from 'xlsx';
 import { CAFE_CONFIG } from './data/cafeConfig';
@@ -214,27 +214,25 @@ const MenuCard = ({ menu, onCustomize }) => {
 
 export default function App() {
   const initialTab = getInitialTabFromHash();
-  const [activeTab, setActiveTab] = useState(() => initialTab); // 'menu' | 'kitchen' | 'qr' | 'riwayat'
+  const [activeTab, setActiveTab] = useState(() => initialTab);
   const [isStaffUnlocked, setIsStaffUnlocked] = useState(
     () => initialTab === 'kitchen' || initialTab === 'qr'
   );
   const [isOwnerUnlocked, setIsOwnerUnlocked] = useState(() => initialTab === 'riwayat');
 
-  // Gerbang sandi khusus saat membuka URL ber-hash #dapur / #kitchen
   const [isKitchenGateUnlocked, setIsKitchenGateUnlocked] = useState(() =>
     getInitialKitchenGateUnlocked()
   );
   const [kitchenGateInput, setKitchenGateInput] = useState('');
   const [kitchenGateError, setKitchenGateError] = useState('');
 
-  // 'staff' | 'owner' | null
   const [pinModalRole, setPinModalRole] = useState(null);
   const [pendingTab, setPendingTab] = useState(null);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
 
   const [selectedCategory, setSelectedCategory] = useState('Semua');
-  const [orderMode] = useState(() => getOrderModeFromUrl()); // 'dine-in' | 'takeaway'
+  const [orderMode] = useState(() => getOrderModeFromUrl());
   const [tableNumber] = useState(() => getTableFromUrl());
 
   // State Modal Kustomisasi Menu
@@ -251,6 +249,8 @@ export default function App() {
   const [customerName, setCustomerName] = useState('');
   const [nameError, setNameError] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const submittingRef = useRef(false);
   const [paymentMethod, setPaymentMethod] = useState('QRIS'); // 'QRIS' | 'KASIR'
   const [checkoutStep, setCheckoutStep] = useState('cart'); // 'cart' | 'qris' | 'receipt'
   const [activeReceipt, setActiveReceipt] = useState(null);
@@ -266,7 +266,7 @@ export default function App() {
   const soundEnabledRef = useRef(soundEnabled);
   const audioCtxRef = useRef(null);
 
-  // State Thermal Print Kasir (Hanya untuk pembayaran Kasir/Tunai)
+  // State Thermal Print Kasir (Untuk QRIS & Kasir/Tunai setelah dikonfirmasi kasir)
   const [autoPrintEnabled, setAutoPrintEnabled] = useState(true);
   const [printOrder, setPrintOrder] = useState(null);
 
@@ -277,7 +277,7 @@ export default function App() {
 
   // Filter & Pencarian Riwayat Owner
   const [historySearch, setHistorySearch] = useState('');
-  const [historyPaymentFilter, setHistoryPaymentFilter] = useState('Semua'); // 'Semua' | 'QRIS' | 'Kasir/Tunai'
+  const [historyPaymentFilter, setHistoryPaymentFilter] = useState('Semua');
 
   // State QR Generator
   const [totalTables, setTotalTables] = useState(40);
@@ -303,7 +303,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [systemNotice]);
 
-  // Trigger window.print() otomatis saat printOrder di-set (khusus Kasir/Tunai)
   useEffect(() => {
     if (!printOrder) return;
     const timer = setTimeout(() => {
@@ -312,7 +311,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [printOrder]);
 
-  // Bersihkan printOrder setelah dialog print ditutup
   useEffect(() => {
     const handleAfterPrint = () => {
       setPrintOrder(null);
@@ -322,7 +320,7 @@ export default function App() {
   }, []);
 
   const triggerReceiptPrint = useCallback((orderObj, overrideStatus) => {
-    if (!orderObj || orderObj.paymentMethod !== 'Kasir/Tunai') return;
+    if (!orderObj) return;
     setPrintOrder({
       ...orderObj,
       status: overrideStatus || orderObj.status,
@@ -470,6 +468,8 @@ export default function App() {
   const switchToMenu = () => {
     setIsScannerOpen(false);
     setActiveTab('menu');
+    setIsStaffUnlocked(false);
+    setIsOwnerUnlocked(false);
     if (window.location.hash) {
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
     }
@@ -643,12 +643,15 @@ export default function App() {
   const isTakeawayOrder =
     orderMode === 'takeaway' || tableNumber === 'Takeaway' || !tableNumber;
 
-  const finalizeOrder = async () => {
-    if (cart.length === 0) return;
+  const createOrderRecord = async (selectedMethod, nextStepAfterCreate) => {
+    if (cart.length === 0 || submittingRef.current) return;
 
+    submittingRef.current = true;
+    setIsSubmittingOrder(true);
     setCheckoutError('');
+
     const orderCode = `ORD-${Math.floor(100000 + Math.random() * 900000)}`;
-    const initialStatus = paymentMethod === 'QRIS' ? 'Menunggu Masak' : 'Konfirmasi Kasir';
+    const initialStatus = 'Konfirmasi Kasir';
     const trimmedName = customerName.trim() || 'Tamu Kafe';
 
     const payload = {
@@ -659,7 +662,7 @@ export default function App() {
       total_price: grandTotal,
       status: initialStatus,
       customer_name: trimmedName,
-      payment_method: paymentMethod,
+      payment_method: selectedMethod,
     };
 
     const { data, error } = await supabase
@@ -667,6 +670,9 @@ export default function App() {
       .insert([payload])
       .select()
       .single();
+
+    submittingRef.current = false;
+    setIsSubmittingOrder(false);
 
     if (error) {
       console.error('Gagal menyimpan pesanan ke Supabase:', error);
@@ -677,7 +683,7 @@ export default function App() {
     const mappedOrder = {
       ...mapDbRowToOrder(data),
       customerName: trimmedName,
-      paymentMethod: paymentMethod === 'KASIR' ? 'Kasir/Tunai' : 'QRIS',
+      paymentMethod: selectedMethod === 'KASIR' ? 'Kasir/Tunai' : 'QRIS',
       subtotal,
       taxAmount,
       total: grandTotal,
@@ -692,17 +698,18 @@ export default function App() {
     setCustomerName('');
     setNameError('');
     setCheckoutError('');
-    setCheckoutStep('receipt');
+    setCheckoutStep(nextStepAfterCreate);
   };
 
   const handleCheckoutButton = () => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || submittingRef.current) return;
     if (!validateCustomerName()) return;
     setCheckoutError('');
+
     if (paymentMethod === 'QRIS') {
-      setCheckoutStep('qris');
+      createOrderRecord('QRIS', 'qris');
     } else {
-      finalizeOrder();
+      createOrderRecord('KASIR', 'receipt');
     }
   };
 
@@ -731,13 +738,7 @@ export default function App() {
         setActiveReceipt((prev) => (prev ? { ...prev, status: nextStatus } : null));
       }
 
-      // Struk fisik hanya dicetak untuk pembayaran Kasir/Tunai
-      if (
-        shouldAutoPrint &&
-        autoPrintEnabled &&
-        targetOrder &&
-        targetOrder.paymentMethod === 'Kasir/Tunai'
-      ) {
+      if (shouldAutoPrint && autoPrintEnabled && targetOrder) {
         triggerReceiptPrint(targetOrder, nextStatus);
       }
     },
@@ -769,7 +770,7 @@ export default function App() {
       await updateOrderStatus(targetOrder.id, 'Menunggu Masak', true);
       setScanFeedback({
         type: 'success',
-        text: `${cleanCode} • ${targetOrder.table} (${targetOrder.customerName}) • ${formatIDR(targetOrder.total)} terkonfirmasi${autoPrintEnabled ? ' & mencetak struk!' : ' & masuk ke antrean masak!'}`,
+        text: `${cleanCode} • ${targetOrder.table} (${targetOrder.customerName}) • ${targetOrder.paymentMethod} • ${formatIDR(targetOrder.total)} terkonfirmasi${autoPrintEnabled ? ' & mencetak struk!' : ' & masuk ke antrean masak!'}`,
       });
     },
     [updateOrderStatus, autoPrintEnabled]
@@ -811,7 +812,6 @@ export default function App() {
     };
   }, [isScannerOpen, activeTab, isKitchenGateUnlocked, handleScannedOrderCode]);
 
-  // Hapus riwayat (khusus pesanan berstatus Clear)
   const deleteClearedOrders = async () => {
     const { error } = await supabase.from('orders').delete().eq('status', 'Clear');
 
@@ -911,16 +911,16 @@ export default function App() {
     }
 
     worksheet['!cols'] = [
-      { wch: 5 },  // No
-      { wch: 14 }, // Order Code
-      { wch: 13 }, // Tanggal
-      { wch: 10 }, // Waktu
-      { wch: 14 }, // Meja / Tipe
-      { wch: 18 }, // Pemesan
-      { wch: 44 }, // Detail Pesanan
-      { wch: 18 }, // Metode Pembayaran
-      { wch: 18 }, // Total (Rp)
-      { wch: 10 }, // Status
+      { wch: 5 },
+      { wch: 14 },
+      { wch: 13 },
+      { wch: 10 },
+      { wch: 14 },
+      { wch: 18 },
+      { wch: 44 },
+      { wch: 18 },
+      { wch: 18 },
+      { wch: 10 },
     ];
 
     const workbook = XLSX.utils.book_new();
@@ -935,7 +935,6 @@ export default function App() {
 
   return (
     <>
-      {/* Isolasi CSS Khusus Thermal Printer (58mm / 80mm) - Hanya untuk Pembayaran Kasir */}
       <style>{`
         @media print {
           body * {
@@ -966,8 +965,8 @@ export default function App() {
         }
       `}</style>
 
-      {/* AREA STRUK THERMAL TERSEMBUNYI (KHUSUS PEMBAYARAN KASIR/TUNAI) */}
-      {printOrder && printOrder.paymentMethod === 'Kasir/Tunai' && (
+      {/* AREA STRUK THERMAL (QRIS & KASIR/TUNAI SETELAH DIKONFIRMASI KASIR) */}
+      {printOrder && (
         <div id="thermal-receipt-area" className="hidden print:block">
           <div style={{ textAlign: 'center', borderBottom: '1px dashed #000', paddingBottom: '6px', marginBottom: '6px' }}>
             <div style={{ fontWeight: 'bold', fontSize: '13px', textTransform: 'uppercase' }}>
@@ -994,11 +993,11 @@ export default function App() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span>Pemesan:</span>
-              <span>{printOrder.customerName}</span>
+              <span style={{ fontWeight: 'bold' }}>{printOrder.customerName}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span>Metode:</span>
-              <span>{printOrder.paymentMethod}</span>
+              <span style={{ fontWeight: 'bold' }}>{printOrder.paymentMethod}</span>
             </div>
           </div>
 
@@ -1068,9 +1067,8 @@ export default function App() {
         </div>
       )}
 
-      {/* MAIN APP UI (TERSEMBUNYI SAAT PRINT) */}
+      {/* MAIN APP UI */}
       <div className="min-h-screen bg-zinc-950 text-zinc-100 selection:bg-amber-500/30 selection:text-amber-200 print:hidden">
-        {/* Top Industrial Header */}
         <header className="sticky top-0 z-30 border-b border-zinc-800/90 bg-zinc-950/90 backdrop-blur-md">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
             <div className="flex items-center gap-3">
@@ -1093,7 +1091,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Navigasi: Hanya muncul penuh saat mode staf / owner aktif */}
             {!isCustomerView && (
               <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/90 p-1">
                 <button
@@ -1165,7 +1162,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Cart Trigger */}
             {activeTab === 'menu' && (
               <button
                 onClick={() => {
@@ -1185,7 +1181,6 @@ export default function App() {
           </div>
         </header>
 
-        {/* Notifikasi Sistem Non-Blocking */}
         {systemNotice && (
           <div className="mx-auto max-w-6xl px-4 pt-4">
             <div
@@ -1224,12 +1219,11 @@ export default function App() {
                   {CAFE_CONFIG.tagline}
                 </h2>
                 <p className="max-w-xl text-sm text-zinc-400">
-                  Pilih menu favorit, atur tingkat gula/suhu/pedas, bayar instan via QRIS, dan pesanan langsung diteruskan ke barista & dapur.
+                  Pilih menu favorit, atur tingkat gula/suhu/pedas, lalu tunjukkan pembayaran ke kasir agar pesanan langsung diproses.
                 </p>
               </div>
             </section>
 
-            {/* Category Filter Pills */}
             <div className="mb-6 flex gap-2 overflow-x-auto pb-2">
               {CAFE_CONFIG.categories.map((category) => {
                 const active = selectedCategory === category;
@@ -1249,7 +1243,6 @@ export default function App() {
               })}
             </div>
 
-            {/* Menu Grid */}
             {selectedCategory === 'Semua' ? (
               <div className="space-y-8">
                 {groupedMenus.map((group) => (
@@ -1342,7 +1335,7 @@ export default function App() {
               <div>
                 <h2 className="text-xl font-bold text-white">Layar Antrean Dapur & Kasir</h2>
                 <p className="text-xs text-zinc-400">
-                  Pembayaran <span className="font-semibold text-emerald-400">QRIS</span> memakai struk digital, sedangkan <span className="font-semibold text-amber-400">Kasir/Tunai</span> mencetak struk fisik jika Auto-Print aktif.
+                  Cek bukti pembayaran & nama pemesan dari pelanggan, lalu klik konfirmasi untuk masuk dapur & cetak struk sesuai metode (<span className="font-semibold text-amber-400">QRIS</span> / <span className="font-semibold text-zinc-200">Kasir/Tunai</span>).
                 </p>
               </div>
 
@@ -1365,10 +1358,10 @@ export default function App() {
                       ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
                       : 'border-zinc-700 bg-zinc-900 text-zinc-400'
                   }`}
-                  title="Cetak struk fisik otomatis saat konfirmasi/scan bayar tunai di kasir"
+                  title="Cetak struk fisik otomatis saat kasir mengonfirmasi pembayaran"
                 >
                   <Printer className="h-3.5 w-3.5" />
-                  {autoPrintEnabled ? 'Auto-Print Kasir: ON' : 'Auto-Print Kasir: OFF'}
+                  {autoPrintEnabled ? 'Auto-Print Struk: ON' : 'Auto-Print Struk: OFF'}
                 </button>
 
                 <button
@@ -1470,7 +1463,6 @@ export default function App() {
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {activeOrders.map((ord) => {
                   const isPendingPayment = ord.status === 'Konfirmasi Kasir';
-                  const isCashOrder = ord.paymentMethod === 'Kasir/Tunai';
 
                   return (
                     <div
@@ -1478,28 +1470,24 @@ export default function App() {
                       className="flex flex-col justify-between rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
                     >
                       <div>
-                        {/* Baris 1: Kode Order + Jam / Tombol Print */}
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono text-xs font-bold tracking-wide text-amber-400">
                             {ord.orderCode || ord.id}
                           </span>
 
                           <div className="flex items-center gap-2">
-                            {isCashOrder && (
-                              <button
-                                type="button"
-                                onClick={() => triggerReceiptPrint(ord)}
-                                title="Cetak Struk Fisik (Kasir)"
-                                className="rounded-lg border border-zinc-700 bg-zinc-950 p-1.5 text-zinc-300 transition hover:border-amber-500 hover:text-amber-400"
-                              >
-                                <Printer className="h-3.5 w-3.5" />
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => triggerReceiptPrint(ord)}
+                              title="Cetak Struk Fisik"
+                              className="rounded-lg border border-zinc-700 bg-zinc-950 p-1.5 text-zinc-300 transition hover:border-amber-500 hover:text-amber-400"
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                            </button>
                             <span className="font-mono text-xs text-zinc-400">{ord.createdAt}</span>
                           </div>
                         </div>
 
-                        {/* Baris 2: Lokasi & Nama Pemesan + Badge Status */}
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
                           <div className="min-w-0">
                             <p className="truncate text-sm font-bold text-white">
@@ -1520,7 +1508,6 @@ export default function App() {
                           )}
                         </div>
 
-                        {/* Daftar Item: Rata kiri rapi */}
                         <div className="my-3 space-y-2.5">
                           {ord.items.map((it) => (
                             <div
@@ -1556,19 +1543,13 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Footer Card: Metode Bayar, Total & Aksi */}
                       <div className="border-t border-zinc-800 pt-3">
                         <div className="mb-3 flex items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5 text-xs">
                             <span className="text-zinc-400">Bayar:</span>
                             <span className="font-semibold text-zinc-100">
-                              {ord.paymentMethod || (isPendingPayment ? 'Kasir/Tunai' : 'QRIS')}
+                              {ord.paymentMethod}
                             </span>
-                            {!isCashOrder && (
-                              <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
-                                Struk Digital
-                              </span>
-                            )}
                           </div>
 
                           <span className="font-mono text-sm font-bold text-amber-400">
@@ -1726,7 +1707,7 @@ export default function App() {
           </main>
         )}
 
-        {/* TAB 4: RIWAYAT OWNER (CLEAR ORDERS + FILTER + EXCEL EXPORT + HAPUS SEMENTARA) */}
+        {/* TAB 4: RIWAYAT OWNER */}
         {activeTab === 'riwayat' && (
           <main className="mx-auto max-w-6xl px-4 py-6">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -1784,7 +1765,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Filter & Pencarian */}
             <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
@@ -1818,7 +1798,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Ringkasan */}
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
                 <span className="font-mono text-[11px] uppercase text-zinc-400">
@@ -2109,7 +2088,7 @@ export default function App() {
           </div>
         )}
 
-        {/* DRAWER KERANJANG, QRIS & STRUK DIGITAL */}
+        {/* DRAWER KERANJANG, QRIS & STRUK */}
         {isCartOpen && (
           <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm">
             <div className="flex h-full w-full max-w-md flex-col border-l border-zinc-800 bg-zinc-900">
@@ -2120,7 +2099,7 @@ export default function App() {
                     {checkoutStep === 'qris'
                       ? 'Pembayaran QRIS'
                       : checkoutStep === 'receipt'
-                      ? 'Struk Pesanan Digital'
+                      ? 'Struk Pesanan'
                       : `Pesanan (${tableNumber ? `Meja ${tableNumber}` : 'Takeaway'})`}
                   </h3>
                 </div>
@@ -2162,7 +2141,7 @@ export default function App() {
                               className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3"
                             >
                               <div className="flex items-start justify-between gap-2">
-                                <div>
+                                <div className="min-w-0">
                                   <h4 className="text-xs font-bold text-white">{item.name}</h4>
                                   {item.variantSummary && (
                                     <p className="mt-0.5 text-[11px] text-amber-400">
@@ -2180,26 +2159,28 @@ export default function App() {
                                     </p>
                                   )}
                                 </div>
-                                <span className="font-mono text-xs font-semibold text-zinc-200">
+                                <span className="shrink-0 font-mono text-xs font-semibold text-zinc-200">
                                   {formatIDR(item.unitPrice * item.qty)}
                                 </span>
                               </div>
 
                               <div className="mt-2.5 flex items-center justify-end gap-2">
                                 <button
+                                  type="button"
                                   onClick={() => updateCartQty(item.cartId, -1)}
-                                  className="rounded-lg border border-zinc-700 bg-zinc-900 p-1 text-zinc-300 hover:border-amber-500"
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-amber-500"
                                 >
-                                  <Minus className="h-3 w-3" />
+                                  <Minus className="h-3.5 w-3.5" />
                                 </button>
                                 <span className="w-6 text-center font-mono text-xs font-bold">
                                   {item.qty}
                                 </span>
                                 <button
+                                  type="button"
                                   onClick={() => updateCartQty(item.cartId, 1)}
-                                  className="rounded-lg border border-zinc-700 bg-zinc-900 p-1 text-zinc-300 hover:border-amber-500"
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-amber-500"
                                 >
-                                  <Plus className="h-3 w-3" />
+                                  <Plus className="h-3.5 w-3.5" />
                                 </button>
                               </div>
                             </div>
@@ -2240,7 +2221,7 @@ export default function App() {
                                       : 'border-zinc-700 bg-zinc-950 text-zinc-300'
                                   }`}
                                 >
-                                  {method === 'QRIS' ? 'QRIS Instan' : 'Bayar di Kasir'}
+                                  {method === 'QRIS' ? 'QRIS' : 'Bayar di Kasir'}
                                 </button>
                               ))}
                             </div>
@@ -2251,7 +2232,7 @@ export default function App() {
                   </>
                 )}
 
-                {checkoutStep === 'qris' && (
+                {checkoutStep === 'qris' && activeReceipt && (
                   <div className="flex flex-col items-center text-center">
                     <span className="rounded-md bg-amber-500/15 px-3 py-1 font-mono text-xs font-bold text-amber-400">
                       {CAFE_CONFIG.qrisMerchantName}
@@ -2259,7 +2240,7 @@ export default function App() {
                     <p className="mt-1 font-mono text-[11px] text-zinc-500">
                       NMID: {CAFE_CONFIG.nmid}
                     </p>
-                    <div className="my-5 rounded-2xl bg-white p-4 shadow-lg">
+                    <div className="my-4 rounded-2xl bg-white p-4 shadow-lg">
                       <img
                         src="/qris-bank.jpg"
                         alt={`QRIS ${CAFE_CONFIG.qrisMerchantName}`}
@@ -2268,10 +2249,26 @@ export default function App() {
                     </div>
                     <p className="text-xs text-zinc-400">Total Tagihan</p>
                     <p className="mt-0.5 font-mono text-xl font-extrabold text-amber-400">
-                      {formatIDR(grandTotal)}
+                      {formatIDR(activeReceipt.total)}
                     </p>
-                    <p className="mt-3 max-w-xs text-[11px] text-zinc-500">
-                      Scan QR di atas, ketik nominal sesuai Total Tagihan, lalu konfirmasi setelah pembayaran berhasil. Struk akan tersedia secara digital.
+
+                    <div className="mt-3 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 font-mono text-xs text-zinc-300">
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">Kode Order</span>
+                        <span className="font-bold text-amber-400">
+                          {activeReceipt.orderCode || activeReceipt.id}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex justify-between">
+                        <span className="text-zinc-500">Pemesan</span>
+                        <span className="font-bold text-white">{activeReceipt.customerName}</span>
+                      </div>
+                    </div>
+
+                    <p className="mt-3 max-w-xs text-[11px] leading-relaxed text-zinc-400">
+                      Scan QR di atas dan bayar sesuai Total Tagihan, lalu{' '}
+                      <strong className="text-zinc-200">tunjukkan bukti pembayaran ke kasir</strong>{' '}
+                      sambil menyebutkan nama pemesan untuk dikonfirmasi & dicetak struknya.
                     </p>
                   </div>
                 )}
@@ -2324,20 +2321,19 @@ export default function App() {
                       </div>
                     </div>
 
-                    {activeReceipt.paymentMethod === 'Kasir/Tunai' &&
-                      activeReceipt.status === 'Konfirmasi Kasir' && (
-                        <div className="flex flex-col items-center rounded-xl border border-amber-500/30 bg-zinc-900 p-3 text-center">
-                          <span className="mb-2 font-mono text-[10px] uppercase tracking-wider text-amber-400">
-                            Tunjukkan QR Ini ke Kasir
-                          </span>
-                          <div className="rounded-lg bg-white p-2">
-                            <QRCodeSVG value={activeReceipt.orderCode || activeReceipt.id} size={120} />
-                          </div>
-                          <span className="mt-2 font-mono text-xs font-bold text-white">
-                            {activeReceipt.orderCode || activeReceipt.id}
-                          </span>
+                    {activeReceipt.status === 'Konfirmasi Kasir' && (
+                      <div className="flex flex-col items-center rounded-xl border border-amber-500/30 bg-zinc-900 p-3 text-center">
+                        <span className="mb-2 font-mono text-[10px] uppercase tracking-wider text-amber-400">
+                          Tunjukkan Bukti / QR Ini ke Kasir
+                        </span>
+                        <div className="rounded-lg bg-white p-2">
+                          <QRCodeSVG value={activeReceipt.orderCode || activeReceipt.id} size={120} />
                         </div>
-                      )}
+                        <span className="mt-2 font-mono text-xs font-bold text-white">
+                          {activeReceipt.orderCode || activeReceipt.id}
+                        </span>
+                      </div>
+                    )}
 
                     <div className="space-y-2 text-xs">
                       {activeReceipt.items.map((it) => (
@@ -2356,16 +2352,7 @@ export default function App() {
                     </div>
 
                     <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 px-3 py-2 text-[11px] text-zinc-400">
-                      {activeReceipt.paymentMethod === 'QRIS' ? (
-                        <span>
-                          Pembayaran <strong className="text-emerald-400">QRIS</strong> menggunakan{' '}
-                          <strong className="text-zinc-200">Struk Digital</strong> ini (tanpa cetak struk fisik).
-                        </span>
-                      ) : (
-                        <span>
-                          Struk fisik akan dicetak oleh kasir setelah pembayaran tunai dikonfirmasi.
-                        </span>
-                      )}
+                      Tunjukkan pembayaran ke kasir sambil menyebutkan nama pemesan; struk fisik akan dicetak saat kasir mengonfirmasi pesanan.
                     </div>
                   </div>
                 )}
@@ -2391,27 +2378,26 @@ export default function App() {
                   </div>
 
                   <button
+                    disabled={isSubmittingOrder}
                     onClick={handleCheckoutButton}
-                    className="w-full rounded-xl bg-amber-500 py-3 text-xs font-extrabold uppercase tracking-wider text-zinc-950 transition hover:bg-amber-400"
+                    className="w-full rounded-xl bg-amber-500 py-3 text-xs font-extrabold uppercase tracking-wider text-zinc-950 transition hover:bg-amber-400 disabled:opacity-50"
                   >
-                    {paymentMethod === 'QRIS' ? 'Lanjut Bayar QRIS' : 'Kirim Pesanan'}
+                    {isSubmittingOrder
+                      ? 'Mengirim Pesanan...'
+                      : paymentMethod === 'QRIS'
+                      ? 'Tampilkan QRIS'
+                      : 'Kirim Pesanan'}
                   </button>
                 </div>
               )}
 
-              {checkoutStep === 'qris' && (
+              {checkoutStep === 'qris' && activeReceipt && (
                 <div className="flex gap-2 border-t border-zinc-800 bg-zinc-950/90 p-5">
                   <button
-                    onClick={() => setCheckoutStep('cart')}
-                    className="rounded-xl border border-zinc-700 px-4 py-3 text-xs font-semibold text-zinc-300 hover:bg-zinc-800"
+                    onClick={() => setCheckoutStep('receipt')}
+                    className="flex-1 rounded-xl bg-amber-500 py-3 text-xs font-extrabold uppercase tracking-wider text-zinc-950 transition hover:bg-amber-400"
                   >
-                    Kembali
-                  </button>
-                  <button
-                    onClick={finalizeOrder}
-                    className="flex-1 rounded-xl bg-emerald-500 py-3 text-xs font-extrabold uppercase tracking-wider text-zinc-950 transition hover:bg-emerald-400"
-                  >
-                    Konfirmasi Pembayaran Masuk
+                    Lihat Ringkasan & Kode Order
                   </button>
                 </div>
               )}

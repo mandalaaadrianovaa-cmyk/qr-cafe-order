@@ -287,6 +287,10 @@ export default function App() {
       : 'https://kafeanda.com'
   );
 
+  // Dukungan QR Merchant (gambar kustom di CAFE_CONFIG.qrisImage atau payload QRIS string di CAFE_CONFIG.qrisString)
+  const qrisMerchantImage = CAFE_CONFIG.qrisImage || '/qris-bank.jpg';
+  const qrisMerchantString = String(CAFE_CONFIG.qrisString || '').trim();
+
   useEffect(() => {
     ordersRef.current = orders;
   }, [orders]);
@@ -2241,11 +2245,15 @@ export default function App() {
                       NMID: {CAFE_CONFIG.nmid}
                     </p>
                     <div className="my-4 rounded-2xl bg-white p-4 shadow-lg">
-                      <img
-                        src="/qris-bank.jpg"
-                        alt={`QRIS ${CAFE_CONFIG.qrisMerchantName}`}
-                        className="h-44 w-44 object-contain"
-                      />
+                      {qrisMerchantString ? (
+                        <QRCodeSVG value={qrisMerchantString} size={176} />
+                      ) : (
+                        <img
+                          src={qrisMerchantImage}
+                          alt={`QRIS ${CAFE_CONFIG.qrisMerchantName}`}
+                          className="h-44 w-44 object-contain"
+                        />
+                      )}
                     </div>
                     <p className="text-xs text-zinc-400">Total Tagihan</p>
                     <p className="mt-0.5 font-mono text-xl font-extrabold text-amber-400">

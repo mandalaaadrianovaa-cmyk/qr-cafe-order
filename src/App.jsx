@@ -634,7 +634,7 @@ export default function App() {
         .filter((item) => item.qty > 0)
     );
   };
-
+  const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
   const isTaxActive = Boolean(CAFE_CONFIG.taxEnabled) && Number(CAFE_CONFIG.taxPercentage || 0) > 0;
   const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
   const taxAmount = isTaxActive

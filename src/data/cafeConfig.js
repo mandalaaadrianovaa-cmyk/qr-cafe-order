@@ -3,9 +3,13 @@ export const CAFE_CONFIG = {
   tagline: "Scan, Pesan, Nikmati Tanpa Antre",
   address: "Jl. Margonda Raya No. 88, Depok",
   currency: "Rp",
+  taxEnabled: true, // ubah ke false kalau warung/kafe tanpa pajak
+  taxLabel: "PPN", // bisa diganti "PB1", "Pajak", dll.
   taxPercentage: 10, // PPN 10% (isi 0 jika tanpa pajak)
   qrisMerchantName: "TOKO ROTI IBU SAYA",
   nmid: "ID1020268899123",
+  qrisImage: "/qris-bank.jpg", // pastikan file ada di folder public/
+  // qrisString: "", // opsional kalau pakai payload teks QRIS
   staffPin: "1234",
   ownerPin: "9999", // Ganti sesuai PIN owner
   categories: ["Semua", "Signature Coffee", "Non-Coffee", "Makanan Berat", "Camilan"],
@@ -86,7 +90,7 @@ export const CAFE_CONFIG = {
       name: "Mac&Cheese",
       category: "Camilan",
       price: 25000,
-      image: "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=600&q=80",
+      image: "https://images.unsplash.com/photo-1543339308-43e59d6b73a6?auto=format&fit=crop&w=600&q=80",
       description: "Makaroni berbalut cheese mozarella premium dan taburan keju parmesan.",
       popular: false,
       options: {

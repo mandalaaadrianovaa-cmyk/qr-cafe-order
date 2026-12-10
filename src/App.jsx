@@ -639,10 +639,12 @@ export default function App() {
     );
   };
 
-  const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
-  const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
-  const taxAmount = Math.round((subtotal * (CAFE_CONFIG.taxPercentage || 0)) / 100);
-  const grandTotal = subtotal + taxAmount;
+ const isTaxActive = Boolean(CAFE_CONFIG.taxEnabled) && Number(CAFE_CONFIG.taxPercentage || 0) > 0;
+const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
+const taxAmount = isTaxActive
+  ? Math.round((subtotal * Number(CAFE_CONFIG.taxPercentage || 0)) / 100)
+  : 0;
+const grandTotal = subtotal + taxAmount;
 
   const isTakeawayOrder =
     orderMode === 'takeaway' || tableNumber === 'Takeaway' || !tableNumber;
@@ -1039,7 +1041,7 @@ export default function App() {
                   <span>{formatIDR(printOrder.subtotal)}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Pajak ({CAFE_CONFIG.taxPercentage}%)</span>
+                  <span>{CAFE_CONFIG.taxLabel || 'Pajak'} ({CAFE_CONFIG.taxPercentage}%)</span>
                   <span>{formatIDR(printOrder.taxAmount)}</span>
                 </div>
               </>
@@ -1914,11 +1916,7 @@ export default function App() {
                 </button>
               </div>
               <p className="mb-3 text-xs text-zinc-400">
-                Masukkan PIN {pinModalRole === 'owner' ? 'owner' : 'staf'} (default demo:{' '}
-                <span className="font-mono text-amber-400">
-                  {pinModalRole === 'owner' ? OWNER_PIN : STAFF_PIN}
-                </span>
-                ).
+                Masukkan PIN {pinModalRole === 'owner' ? 'owner' : 'staf'} untuk melanjutkan.
               </p>
               <input
                 type="password"
@@ -2373,9 +2371,9 @@ export default function App() {
                       <span>Subtotal</span>
                       <span className="font-mono">{formatIDR(subtotal)}</span>
                     </div>
-                    {CAFE_CONFIG.taxPercentage > 0 && (
+                    {isTaxActive && (
                       <div className="flex justify-between text-zinc-400">
-                        <span>Pajak ({CAFE_CONFIG.taxPercentage}%)</span>
+                        <span>{CAFE_CONFIG.taxLabel || 'Pajak'} ({CAFE_CONFIG.taxPercentage}%)</span>
                         <span className="font-mono">{formatIDR(taxAmount)}</span>
                       </div>
                     )}

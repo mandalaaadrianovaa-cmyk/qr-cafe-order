@@ -1,12 +1,12 @@
 export const CAFE_CONFIG = {
-  name: "TOKO ROTI IBU SAYA",
+  name: "NAMA WARKOP / CAFE",
   tagline: "Scan, Pesan, Nikmati Tanpa Antre",
   address: "Jl. Margonda Raya No. 88, Depok",
   currency: "Rp",
   taxEnabled: true, // ubah ke false kalau warung/kafe tanpa pajak
   taxLabel: "PPN", // bisa diganti "PB1", "Pajak", dll.
   taxPercentage: 10, // PPN 10% (isi 0 jika tanpa pajak)
-  qrisMerchantName: "TOKO ROTI IBU SAYA",
+  qrisMerchantName: "NAMA WARKOP / CAFE",
   nmid: "ID1020268899123",
   qrisImage: "/qris-bank.jpg", // pastikan file ada di folder public/
   // qrisString: "", // opsional kalau pakai payload teks QRIS

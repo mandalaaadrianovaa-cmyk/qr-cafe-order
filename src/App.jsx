@@ -127,7 +127,7 @@ const mapDbRowToOrder = (row) => {
       : 'Takeaway',
     customerName: row.customer_name || 'Tamu Kafe',
     paymentMethod,
-    status: row.status || 'Menunggu Masak',
+    status: row.status || 'Sedang Disiapkan',
     items: rawItems,
     subtotal: computedSubtotal,
     taxAmount,
@@ -635,11 +635,12 @@ export default function App() {
     );
   };
   const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
-  const isTaxActive = Boolean(CAFE_CONFIG.taxEnabled) && Number(CAFE_CONFIG.taxPercentage || 0) > 0;
+  const isTaxActive =
+    Boolean(CAFE_CONFIG.taxEnabled) && Number(CAFE_CONFIG.taxPercentage || 0) > 0;
   const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
   const taxAmount = isTaxActive
-  ? Math.round((subtotal * Number(CAFE_CONFIG.taxPercentage || 0)) / 100)
-  : 0;
+    ? Math.round((subtotal * Number(CAFE_CONFIG.taxPercentage || 0)) / 100)
+    : 0;
   const grandTotal = subtotal + taxAmount;
 
   const isTakeawayOrder =
@@ -769,10 +770,10 @@ export default function App() {
         return;
       }
 
-      await updateOrderStatus(targetOrder.id, 'Menunggu Masak', true);
+      await updateOrderStatus(targetOrder.id, 'Sedang Disiapkan', true);
       setScanFeedback({
         type: 'success',
-        text: `${cleanCode} • ${targetOrder.table} (${targetOrder.customerName}) • ${targetOrder.paymentMethod} • ${formatIDR(targetOrder.total)} terkonfirmasi${autoPrintEnabled ? ' & mencetak struk!' : ' & masuk ke antrean masak!'}`,
+        text: `${cleanCode} • ${targetOrder.table} (${targetOrder.customerName}) • ${targetOrder.paymentMethod} • ${formatIDR(targetOrder.total)} terkonfirmasi${autoPrintEnabled ? ' & mencetak struk!' : ' & masuk ke proses dapur!'}`,
       });
     },
     [updateOrderStatus, autoPrintEnabled]
@@ -1031,17 +1032,17 @@ export default function App() {
 
           <div style={{ fontSize: '10px', marginBottom: '8px' }}>
             {printOrder.taxAmount > 0 && (
-            <>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Subtotal</span>
-                <span>{formatIDR(printOrder.subtotal)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{CAFE_CONFIG.taxLabel || 'Pajak'} ({CAFE_CONFIG.taxPercentage}%)</span>
-                <span>{formatIDR(printOrder.taxAmount)}</span>
-              </div>
-            </>
-          )}
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>Subtotal</span>
+                  <span>{formatIDR(printOrder.subtotal)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{CAFE_CONFIG.taxLabel || 'Pajak'} ({CAFE_CONFIG.taxPercentage}%)</span>
+                  <span>{formatIDR(printOrder.taxAmount)}</span>
+                </div>
+              </>
+            )}
             <div
               style={{
                 display: 'flex',
@@ -1337,7 +1338,7 @@ export default function App() {
               <div>
                 <h2 className="text-xl font-bold text-white">Layar Antrean Dapur & Kasir</h2>
                 <p className="text-xs text-zinc-400">
-                  Cek bukti pembayaran & nama pemesan dari pelanggan, lalu klik konfirmasi untuk masuk dapur & cetak struk sesuai metode (<span className="font-semibold text-amber-400">QRIS</span> / <span className="font-semibold text-zinc-200">Kasir/Tunai</span>).
+                  Cek bukti pembayaran & nama pemesan dari pelanggan, lalu klik konfirmasi untuk langsung masuk proses dapur & cetak struk sesuai metode (<span className="font-semibold text-amber-400">QRIS</span> / <span className="font-semibold text-zinc-200">Kasir/Tunai</span>).
                 </p>
               </div>
 
@@ -1562,7 +1563,7 @@ export default function App() {
                         {isPendingPayment ? (
                           <button
                             type="button"
-                            onClick={() => updateOrderStatus(ord.id, 'Menunggu Masak', true)}
+                            onClick={() => updateOrderStatus(ord.id, 'Sedang Disiapkan', true)}
                             className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-bold text-zinc-950 transition hover:bg-emerald-400"
                           >
                             <Printer className="h-3.5 w-3.5" />
@@ -1572,25 +1573,27 @@ export default function App() {
                           </button>
                         ) : (
                           <div className="space-y-1.5">
-                            <div className="grid grid-cols-3 gap-1.5">
-                              {['Menunggu Masak', 'Sedang Disiapkan', 'Siap'].map((st) => {
-                                const isCurrent = ord.status === st;
+                            <div className="grid grid-cols-2 gap-1.5">
+                              {[
+                                { value: 'Sedang Disiapkan', label: 'Proses' },
+                                { value: 'Siap', label: 'Siap' },
+                              ].map((btn) => {
+                                const isCurrent =
+                                  ord.status === btn.value ||
+                                  (btn.value === 'Sedang Disiapkan' &&
+                                    ord.status === 'Menunggu Masak');
                                 return (
                                   <button
-                                    key={st}
+                                    key={btn.value}
                                     type="button"
-                                    onClick={() => updateOrderStatus(ord.id, st)}
+                                    onClick={() => updateOrderStatus(ord.id, btn.value)}
                                     className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
                                       isCurrent
                                         ? 'bg-amber-500 text-zinc-950'
                                         : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-white'
                                     }`}
                                   >
-                                    {st === 'Menunggu Masak'
-                                      ? 'Antre'
-                                      : st === 'Sedang Disiapkan'
-                                      ? 'Proses'
-                                      : 'Siap'}
+                                    {btn.label}
                                   </button>
                                 );
                               })}
@@ -1912,8 +1915,8 @@ export default function App() {
                 </button>
               </div>
               <p className="mb-3 text-xs text-zinc-400">
-                  Masukkan PIN {pinModalRole === 'owner' ? 'owner' : 'staf'} untuk melanjutkan.
-                </p>
+                Masukkan PIN {pinModalRole === 'owner' ? 'owner' : 'staf'} untuk melanjutkan.
+              </p>
               <input
                 type="password"
                 value={pinInput}
